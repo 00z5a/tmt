@@ -142,3 +142,9 @@ default to relevant commands:
 Additional SSH options can be specified either via ``ssh-option`` key
 of respective plugins, or by setting ``TMT_SSH_*`` environment
 variables; see :ref:`command-variables` for details.
+
+Both override the defaults listed above, as well as
+``StrictHostKeyChecking=no``, and environment variables take precedence
+over ``ssh-option``. tmt also sets ``ForwardX11=no`` and
+``UserKnownHostsFile=/dev/null`` to protect the runner. These two can be
+changed only by environment variables.

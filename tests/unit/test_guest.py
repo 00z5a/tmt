@@ -387,3 +387,32 @@ def test_unsafe_ssh_option_case_and_separator(
 
     with pytest.raises(GeneralError, match='--feeling-safe'):
         _ = guest._ssh_options
+
+
+def test_ssh_option_overrides_defaults(root_logger: Logger) -> None:
+    """``ssh-option`` values win over the defaults, except those protecting the runner."""
+    step = Provision(
+        plan=MagicMock(name='mock<plan>', is_dry_run=False), raw_data=[{}], logger=root_logger
+    )
+    guest = GuestSsh(
+        logger=root_logger,
+        parent=step,
+        name='foo',
+        data=GuestSshData(
+            primary_address='bar',
+            ssh_option=[
+                'ServerAliveCountMax=180',
+                'ForwardX11=yes',
+                'UserKnownHostsFile=/tmp/known_hosts',
+            ],
+        ),
+    )
+
+    options = guest._ssh_options._command
+
+    # ssh uses the first value it gets for an option
+    assert options.index('-oServerAliveCountMax=180') < options.index('-oServerAliveCountMax=60')
+    assert options.index('-oForwardX11=no') < options.index('-oForwardX11=yes')
+    assert options.index('-oUserKnownHostsFile=/dev/null') < options.index(
+        '-oUserKnownHostsFile=/tmp/known_hosts'
+    )

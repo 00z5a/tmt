@@ -223,12 +223,19 @@ def configure_ssh_options() -> tmt.utils.RawCommand:
     return options
 
 
-#: Default SSH options.
-#: This is the default set of SSH options tmt would use for all SSH connections.
-DEFAULT_SSH_OPTIONS: tmt.utils.RawCommand = [
+#: SSH options protecting the runner. The guest ``ssh-option`` key cannot
+#: override them, only environment variables can.
+PINNED_SSH_OPTIONS: tmt.utils.RawCommand = [
     '-oForwardX11=no',
-    '-oStrictHostKeyChecking=no',
     '-oUserKnownHostsFile=/dev/null',
+]
+
+#: Default SSH options.
+#: These, together with :py:data:`PINNED_SSH_OPTIONS`, are the options tmt
+#: would use for all SSH connections. The guest ``ssh-option`` key and
+#: environment variables can override them.
+DEFAULT_SSH_OPTIONS: tmt.utils.RawCommand = [
+    '-oStrictHostKeyChecking=no',
     # Try establishing connection multiple times before giving up.
     '-oConnectionAttempts=5',
     '-oConnectTimeout=60',
@@ -238,16 +245,13 @@ DEFAULT_SSH_OPTIONS: tmt.utils.RawCommand = [
     '-oServerAliveCountMax=60',
 ]
 
-#: Base SSH options.
-#: This is the base set of SSH options tmt would use for all SSH
-#: connections. It is a combination of the default SSH options and those
-#: provided by environment variables.
-#: SSH options are processed in order. Options provided via environment
-#: variables take precedence over default values. For options that set
-#: a specific value (e.g., ``ServerAliveInterval``), the first occurrence
-#: takes precedence. For simple on/off flags (e.g., ``-v``/``-q``), the last one wins.
+#: SSH options provided by environment variables.
+#: SSH options are processed in order, therefore these come first and take
+#: precedence over all others. For options that set a specific value
+#: (e.g., ``ServerAliveInterval``), the first occurrence takes precedence.
+#: For simple on/off flags (e.g., ``-v``/``-q``), the last one wins.
 #: Identity files (``-i``) are all considered in order.
-BASE_SSH_OPTIONS: tmt.utils.RawCommand = configure_ssh_options() + DEFAULT_SSH_OPTIONS
+ENVIRONMENT_SSH_OPTIONS: tmt.utils.RawCommand = configure_ssh_options()
 
 #: SSH options that allow executing arbitrary commands on the runner or setting up
 #: unintended network forwarding.
@@ -3627,7 +3631,9 @@ class GuestSsh(Guest, CommandCollector):
         Return common SSH options
         """
 
-        options = BASE_SSH_OPTIONS[:]
+        # ssh uses the first value of an option: the guest ``ssh-option``
+        # values must precede the defaults to override them.
+        options = ENVIRONMENT_SSH_OPTIONS + PINNED_SSH_OPTIONS
 
         if self.key or self.password:
             # Skip ssh-agent (it adds additional identities)
@@ -3658,6 +3664,8 @@ class GuestSsh(Guest, CommandCollector):
                 tmt.utils.feeling_safe.UB_UNSAFE_SSH_OPTIONS.assert_is_allowed(self._logger)
 
             options.append(f'-o{option}')
+
+        options.extend(DEFAULT_SSH_OPTIONS)
 
         return Command(*options)
 

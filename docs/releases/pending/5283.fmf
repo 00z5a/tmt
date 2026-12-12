@@ -1,0 +1,4 @@
+description: |
+    Values of the ``ssh-option`` key now override tmt's default SSH
+    options, such as ``ServerAliveCountMax``. Previously the defaults
+    took precedence and the values were silently ignored.
