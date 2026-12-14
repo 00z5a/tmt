@@ -233,8 +233,12 @@ class BeakerLib(Library):
                 level=3,
             )
             self.tree = cached_library.tree
-            self.require = []
-            self.recommend = []
+            # Every consumer needs the dependencies, ``resolve_dependencies``
+            # takes care of libraries requiring each other. File requirements
+            # are searched for in the source directory.
+            self.source_directory = cached_library.source_directory
+            self.require = cached_library.require
+            self.recommend = cached_library.recommend
             return
 
         # Otherwise do the actual fetch and finalize the library

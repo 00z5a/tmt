@@ -146,6 +146,7 @@ def resolve_dependencies(
     logger: tmt.log.Logger,
     source_location: Optional[Path] = None,
     target_location: Optional[Path] = None,
+    expanded: Optional[set[tuple[str, str]]] = None,
 ) -> LibraryDependenciesType:
     """
     Resolve the ``require`` and ``recommend`` dependencies.
@@ -176,6 +177,9 @@ def resolve_dependencies(
 
     """
     from .beakerlib import BeakerLib
+
+    # Beakerlib libraries whose dependencies have already been collected
+    expanded = set() if expanded is None else expanded
 
     # TODO: These should actually be `set[DependencySimple]`
     #  need more work detangling covariant/variant issues
@@ -208,6 +212,10 @@ def resolve_dependencies(
         if isinstance(library, BeakerLib):
             # Recursively expand the beakerlib library dependencies
             assert isinstance(library.tree.root, str)  # narrow type
+            key = (library.tree.root, library.name.strip('/'))
+            if key in expanded:
+                continue
+            expanded.add(key)
             requires, recommends = resolve_dependencies(
                 original_require=library.require,
                 original_recommend=library.recommend,
@@ -218,6 +226,7 @@ def resolve_dependencies(
                 # For any FileLibrary dependency, put them in the appropriate path?
                 source_location=library.source_directory,
                 target_location=Path(library.tree.root),
+                expanded=expanded,
             )
             require_to_install.update(requires)
             recommend_to_install.update(recommends)

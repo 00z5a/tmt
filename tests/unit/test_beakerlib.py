@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 from unittest.mock import MagicMock
 
 import pytest
@@ -144,3 +145,41 @@ def test_mark_nonexistent_url(root_logger, monkeypatch, tmppath):
             logger=root_logger, identifier=identifier, parent=parent
         ).fetch()
     shutil.rmtree(parent.workdir)
+
+
+def test_cached_library_keeps_dependencies(root_logger: tmt.log.Logger, tmppath: Path) -> None:
+    """
+    Every consumer of an already fetched library gets its dependencies
+    """
+
+    repo = tmppath / 'libs'
+    (repo / '.fmf').mkdir(parents=True)
+    (repo / '.fmf' / 'version').write_text('1')
+    url = f'file://{repo}'
+    (repo / 'data.txt').write_text('data')
+    # Two libraries requiring each other and a file of the repository
+    for name, other in (('a', 'b'), ('b', 'a')):
+        (repo / name).mkdir()
+        (repo / name / 'lib.sh').touch()
+        (repo / name / 'main.fmf').write_text(
+            f'require: [{{url: "{url}", name: /{other}}}, package-{name},'
+            f' {{type: file, pattern: [/data.txt]}}]\n'
+            f'recommend: [extra-{name}]\n'
+        )
+    git = ['git', '-C', str(repo), '-c', 'user.name=tmt', '-c', 'user.email=tmt@example.com']
+    for command in (['init'], ['add', '.'], ['commit', '--no-gpg-sign', '-m', 'libraries']):
+        subprocess.run([*git, *command], check=True)
+
+    parent = tmt.utils.Common(logger=root_logger, workdir=tmppath / 'workdir')
+
+    # As with two tests of a plan requiring the same library
+    for _ in range(2):
+        require, recommend = tmt.libraries.resolve_dependencies(
+            original_require=[tmt.base.core.DependencyFmfId(url=url, name='/a')],
+            original_recommend=[],
+            parent=parent,
+            logger=root_logger,
+        )
+
+        assert sorted(require) == ['package-a', 'package-b']
+        assert sorted(recommend) == ['extra-a', 'extra-b']
